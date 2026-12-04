@@ -55,8 +55,8 @@ function fixture(generate = async () => ({ text: JSON.stringify(items) })) {
   }
 }
 
-// 驗證 GUI 使用共用三面向提示與目前 session 的 client，選取只填入草稿並聚焦輸入框。
-test("GUI generates three directions and fills drafts without submitting", async () => {
+// 驗證 GUI 使用共用生成提示與目前 session 的 client，選取只填入草稿並聚焦輸入框。
+test("GUI generates three suggestions and fills drafts without submitting", async () => {
   const f = fixture(async (input) => {
     assert.equal(input.sessionID, "selected")
     assert.equal(input.prompt, suggestionPrompt([{ name: "review" }], [{ id: "check" }]))
@@ -198,17 +198,19 @@ test("GUI hides empty or unsafe suggestions", async () => {
   }
 })
 
-// 驗證隱藏候選清單選項在兩種介面共用，且不會移除三面向要求或產生額外模型呼叫。
+// 驗證關閉 skill 建議只隱藏候選清單，仍會預測下一句，且不產生額外模型呼叫。
 test("shared prompt respects disabled skill suggestions", async () => {
+  let prompt
   const f = fixture(async (input) => {
-    assert.match(input.prompt, /優先提供三則不同面向/)
-    assert.doesNotMatch(input.prompt, /\/review|@check/)
+    prompt = input.prompt
     return { text: "[]" }
   })
   f.ctx.options.suggestSkills = false
   f.emit()
   await f.flush()
   assert.equal(f.calls(), 1)
+  assert.match(prompt, /預測使用者最可能接著輸入/)
+  assert.doesNotMatch(prompt, /\/review|@check/)
   f.runtime.stop()
 })
 

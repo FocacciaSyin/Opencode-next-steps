@@ -30,7 +30,7 @@ export default Plugin.define({
         const value = offer()
         if (!value || value.key !== session.key || !suggestions?.available()) return
         return {
-          label: value.loading ? "下一步建議產生中…" : `下一步 · ${value.items.length} 個方向`,
+          label: value.loading ? "下一步建議產生中…" : `下一步 · ${value.items.length} 則建議`,
           title: "選擇下一步（僅填入草稿，不會自動送出）",
           rows: value.loading ? undefined : [
             ...value.items.map((item: { label: string; prompt: string }, index: number) => ({

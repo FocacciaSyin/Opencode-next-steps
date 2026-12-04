@@ -137,28 +137,18 @@ function fixture(generate = async () => ({ text: '[{"label":"測試","prompt":"�
   }
 }
 
-// 驗證生成要求貼合目標、值得現在提出且結果有別的獨立面向，仍接受不足三則；選取只填入草稿，不送出或執行。
+// 驗證生成提示優先預測使用者的具體下一句；選取只填入草稿，不送出或執行。
 test("completion generates editable draft without submitting", async () => {
   const f = fixture(async (input) => {
     assert.equal(input.sessionID, "selected")
     assert.match(input.prompt, /\/review/)
     assert.match(input.prompt, /@check/)
     assert.doesNotMatch(input.prompt, /\/check/)
-    assert.match(input.prompt, /優先提供三則不同面向的建議/)
-    assert.match(input.prompt, /貼合使用者目前的目標/)
-    assert.match(input.prompt, /值得現在提出/)
-    assert.match(input.prompt, /目的或預期結果不同、可獨立選擇/)
-    assert.match(input.prompt, /不是同一件事換句話說/)
-    assert.match(input.prompt, /不是必須依序執行的三個步驟/)
-    assert.match(input.prompt, /不要固定套用這些分類/)
-    assert.match(input.prompt, /至少一則要用於深入理解/)
-    assert.match(input.prompt, /推進工作×2＋反問理解×1/)
-    assert.match(input.prompt, /推進工作×1＋風險／替代方案×1＋反問理解×1/)
-    assert.match(input.prompt, /以反問或追問釐清目標、假設、限制或成因/)
-    assert.match(input.prompt, /標籤直接點出各自的面向與具體內容/)
-    assert.match(input.prompt, /不足三個有用面向時才減少則數/)
-    assert.doesNotMatch(input.prompt, /一則有用就只給一則/)
-    assert.match(input.prompt, /尚未完成的工作/)
+    assert.match(input.prompt, /預測使用者最可能接著輸入/)
+    assert.match(input.prompt, /最多三則/)
+    assert.match(input.prompt, /優先建議最自然、最具體的下一個動作/)
+    assert.match(input.prompt, /優先使用該名稱並附上必要參數/)
+    assert.doesNotMatch(input.prompt, /不同面向|至少一則/)
     return { text: '[{"label":"測試","prompt":"執行剛才的測試"}]' }
   })
   f.emit("session.execution.succeeded")
@@ -175,12 +165,12 @@ test("completion generates editable draft without submitting", async () => {
   assert.equal(f.handlers.size, 0)
 })
 
-// 驗證三個不同面向的標籤與完整提問會保留，且每個選項都能獨立填入草稿。
+// 驗證標籤與完整提問會保留，且每個選項都能獨立填入草稿。
 test("three distinct suggestions retain labels and independently fill drafts", async () => {
   const items = [
-    { label: "推進：完成錯誤處理", prompt: "補上剛才尚未完成的錯誤處理" },
-    { label: "理解：說明失敗根因", prompt: "解釋剛才問題的根因與影響範圍" },
-    { label: "風險：檢視邊界情境", prompt: "找出目前方案尚未涵蓋的邊界情境" },
+    { label: "跑回歸測試", prompt: "執行剛加的回歸測試" },
+    { label: "補上錯誤處理", prompt: "補上剛才指出的錯誤處理" },
+    { label: "提交變更", prompt: "幫我 commit 這次修改" },
   ]
   const f = fixture(async () => ({ text: JSON.stringify(items) }))
   f.emit("session.execution.succeeded")
