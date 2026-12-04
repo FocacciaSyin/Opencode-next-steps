@@ -76,6 +76,23 @@ test("GUI generates three directions and fills drafts without submitting", async
   assert.equal(f.handlers.size, 0)
 })
 
+test("GUI uses the configured model with recent conversation", async () => {
+  const model = { providerID: "opencode-go", id: "beam-contributor" }
+  const f = fixture()
+  f.ctx.options.suggestionModel = model
+  const generateText = async (input) => {
+    assert.deepEqual(input.model, model)
+    assert.match(input.prompt, /^對話紀錄：\n助理：回覆/)
+    return { text: JSON.stringify(items) }
+  }
+  f.server.client.generate = { text: generateText }
+  f.emit()
+  await f.flush()
+  assert.equal(f.calls(), 0)
+  assert.deepEqual(f.offer().items, items)
+  f.runtime.stop()
+})
+
 // 驗證手動修改後不會被建議覆寫，清空輸入框後可重新選取且不重複生成。
 test("GUI preserves manual edits and resumes selection after clearing", async () => {
   const f = fixture()

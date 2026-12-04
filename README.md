@@ -27,7 +27,7 @@ OpenCode V2 的 TUI 與 Desktop 外掛：在目前對話完成後，優先產生
 
 建議依對話選擇不同目的、可獨立選擇的方向，例如推進工作、深入理解或檢視風險；不是同一件事的改寫，也不是必須依序執行的三個步驟，不固定套用分類。至少一則用於深入理解，會以反問或追問釐清目標、假設、限制或成因；其餘兩則依情境選推進或風險，例如推進×2＋反問×1，或推進×1＋風險×1＋反問×1。標籤會點出面向與具體內容。
 
-建議透過 OpenCode 的 `session.generate` 額外呼叫模型，可能增加 token 用量與費用。面向差異由生成提示引導，未以程式判定語意。只有不足三個有用面向時才減少則數；任務結束或沒有實用下一步時可回傳空清單，不為湊數延伸新需求，也不保證每回合都有建議。
+建議透過 OpenCode 額外呼叫模型，可能增加 token 用量與費用。面向差異由生成提示引導，未以程式判定語意。只有不足三個有用面向時才減少則數；任務結束或沒有實用下一步時可回傳空清單，不為湊數延伸新需求，也不保證每回合都有建議。
 
 ## 從此 repo 載入
 
@@ -52,7 +52,7 @@ npm run build:gui
 
 若 npm 阻擋 esbuild 的安裝腳本，建置時因而找不到原生執行檔，可執行 `node node_modules/esbuild/install.js` 補齊，再重新建置；不需允許所有套件的安裝腳本。
 
-將以下路徑加入全域 `~/.config/opencode/opencode.json(c)` 的既有 `plugins` 陣列，保留其他設定。若 `cli.json` 已列出同一套件，移除該項，避免重複載入 TUI；不要移除其他 CLI 外掛。
+將以下路徑加入全域 `~/.config/opencode/opencode.json(c)` 的既有 `plugins` 陣列，保留其他設定。使用預設選項時，`cli.json` 不需要另外列出同一套件。
 
 ```json
 {
@@ -74,7 +74,7 @@ GUI 的 `./gui-experimental` 指向 `dist/gui-experimental.cjs`，修改 GUI 原
 
 OpenCode 會監看設定變更；必要時在 TUI 執行 `/reload`。
 
-兩種載入方式都可用物件形式傳入現有選項：
+可用物件形式傳入外掛選項。Desktop 從 `opencode.json(c)` 讀取，TUI 從 `cli.json` 讀取；兩者都需要自訂選項時，請在兩份設定以同一路徑指定：
 
 ```json
 {
@@ -90,9 +90,9 @@ OpenCode 會監看設定變更；必要時在 TUI 執行 `/reload`。
 }
 ```
 
-`minAnswerChars` 是觸發建議的最小回答字元數，預設 20；`suggestSkills: false` 不將可用指令與 skills 清單提供給建議模型。上述兩種設定擇一，不要同時加入同一路徑。
+`minAnswerChars` 是觸發建議的最小回答字元數，TUI 預設 20，Desktop 預設 80；`suggestSkills: false` 不將可用指令與 skills 清單提供給建議模型。
 
-建議文字預設使用固定便宜模型 `opencode-go/deepseek-v4.1-flash`，只附最後 4 則訊息、每則最多 1000 字、總計最多 3000 字，避免長對話成本膨脹。要改回當前 session 的模型，設定 `"suggestionModel": false`；也可指定其他模型：
+TUI 預設使用 `opencode-go/deepseek-v4.1-flash`，Desktop 預設使用目前 session 的模型。兩個介面都可設定 `"suggestionModel": false` 來使用目前 session 的模型，或指定其他模型。使用指定模型時，只附最後 4 則訊息、每則最多 1000 字、總計最多 3000 字：
 
 ```json
 {

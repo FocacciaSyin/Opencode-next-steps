@@ -1,4 +1,4 @@
-import { parseSuggestions, suggestionPrompt } from "./suggestions.js"
+import { conversation, parseSuggestions, suggestionPrompt } from "./suggestions.js"
 
 export function startGuiSuggestions(ctx, data, publish) {
   let offer
@@ -51,7 +51,8 @@ export function startGuiSuggestions(ctx, data, publish) {
       try {
         await data.session.message.sync(sessionID)
         if (!valid()) return
-        const assistant = data.session.message.list(sessionID).findLast((message) => message.type === "assistant")
+        const messages = data.session.message.list(sessionID)
+        const assistant = messages.findLast((message) => message.type === "assistant")
         if (!assistant || assistant.finish !== "stop" || assistant.error) return
         const answer = assistant.content.filter((part) => part.type === "text").map((part) => part.text).join("")
         const minimum = typeof ctx.options.minAnswerChars === "number" ? Math.max(0, ctx.options.minAnswerChars) : 80
@@ -62,10 +63,12 @@ export function startGuiSuggestions(ctx, data, publish) {
         if (!valid()) return
         const commands = data.location.command.list(location) ?? []
         const skills = data.location.skill.list(location) ?? []
-        const reply = await session.server.client.session.generate({
-          sessionID,
-          prompt: suggestionPrompt(commands, skills, ctx.options.suggestSkills !== false),
-        }, { signal })
+        const prompt = suggestionPrompt(commands, skills, ctx.options.suggestSkills !== false)
+        const model = ctx.options.suggestionModel
+        const client = session.server.client
+        const reply = model
+          ? await client.generate.text({ model, prompt: `對話紀錄：\n${conversation(messages)}\n\n${prompt}` }, { signal })
+          : await client.session.generate({ sessionID, prompt }, { signal })
         if (!valid()) return
         const items = parseSuggestions(reply.text, new Set(commands.map((item) => item.name)), new Set(skills.map((item) => item.id)))
         show(items.length ? { key, sessionID, items, loading: false } : undefined)
