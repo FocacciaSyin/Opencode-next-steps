@@ -14,6 +14,7 @@ OpenCode V2 的 TUI 與 Desktop 外掛：在一輪對話完成後，預測使用
 - 自行修改草稿後，停止替換；清空草稿後可重新選取。
 - 沒自動出現時，可開命令面板執行「Generate next-step suggestions」手動觸發（只略過最小字數門檻，其餘規則不變）。
 - 手動觸發會重新產生建議，直接顯示在輸入框上方（與自動生成相同位置）；沒有建議時以提示說明原因。
+- 自動建議沒出現又找不到原因時，在外掛選項加上 `"debug": true`，每輪結束會提示略過或失敗的原因。
 
 ### 桌面版 GUI（OpenCode Desktop 2.2.0）
 
@@ -37,7 +38,7 @@ OpenCode V2 的 TUI 與 Desktop 外掛：在一輪對話完成後，預測使用
 opencode plugin add github:FocacciaSyin/Opencode-next-steps
 ```
 
-此 repo 已將 `dist/gui-experimental.cjs` 預建並提交，且避開 `build` 腳本名稱觸發的 Git 安裝問題（`git dep preparation failed`），TUI 與 Desktop 可一次啟用。之後 `opencode plugin check` / `opencode plugin update` 可檢查更新。
+此 repo 已將 `dist/gui-experimental.cjs` 預建並提交，且避開 `build` 腳本名稱觸發的 Git 安裝問題（`git dep preparation failed`）。指令會寫入全域設定，TUI 即可使用；Desktop 的 `.cjs` 入口在較新版本（2.6.6 起已見警告）不再受支援，需待改寫。之後 `opencode plugin check` / `opencode plugin update` 可檢查更新。
 
 TUI 不需要編譯；Desktop 使用官方實驗性 GUI API，必須先建置單檔 CommonJS 入口。OpenCode 執行時提供外掛及 UI 相依套件。
 
@@ -92,13 +93,13 @@ OpenCode 會監看設定變更；必要時在 TUI 執行 `/reload`。
 
 `minAnswerChars` 是觸發建議的最小回答字元數，TUI 預設 20，Desktop 預設 80；`suggestSkills: false` 不將可用指令與 skills 清單提供給建議模型。
 
-TUI 預設使用 `opencode-go/deepseek-v4.1-flash`，Desktop 預設使用目前 session 的模型。兩個介面都可設定 `"suggestionModel": false` 來使用目前 session 的模型，或指定其他模型。使用指定模型時，只附最後 4 則訊息、每則最多 1000 字、總計最多 3000 字：
+TUI 預設使用 `opencode-go/deepseek-v4.1-flash` 的 `low` 推理強度以縮短等待，需先連接 OpenCode Go；沒有此供應商時，請用下方選項改用其他模型。Desktop 預設使用目前 session 的模型。兩個介面都可設定 `"suggestionModel": false` 來使用目前 session 的模型，或指定其他模型。使用指定模型時，只附最後 4 則訊息、每則最多 1000 字、總計最多 3000 字：
 
 ```json
 {
   "package": "file:///D:/Github/opencode-next-steps",
   "options": {
-    "suggestionModel": { "providerID": "opencode-go", "id": "deepseek-v4.1-flash" }
+    "suggestionModel": { "providerID": "opencode-go", "id": "deepseek-v4.1-flash", "variant": "low" }
   }
 }
 ```

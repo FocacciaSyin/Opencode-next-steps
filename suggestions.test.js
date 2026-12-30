@@ -38,7 +38,7 @@ test("fixed cheap model receives trimmed transcript", async () => {
   await f.flush()
   assert.equal(f.textGenerated(), 1)
   assert.equal(f.generated(), 0)
-  assert.deepEqual(f.textInput().model, { providerID: "opencode-go", id: "deepseek-v4.1-flash" })
+  assert.deepEqual(f.textInput().model, { providerID: "opencode-go", id: "deepseek-v4.1-flash", variant: "low" })
   assert.match(f.textInput().prompt, /對話紀錄：/)
   assert.equal(f.textInput().prompt.includes("問題".repeat(800)), false)
   assert.equal(conversation([]), "")

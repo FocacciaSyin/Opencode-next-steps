@@ -79,8 +79,8 @@ ${available}
 ` : "沒有列出可用指令或 skills，請用一般文字建議。\n\n"}只回傳 JSON 陣列，不加說明或程式碼區塊：[{"label":"48 字以內的短標籤","prompt":"600 字以內的完整使用者提問"}]`
 }
 
-// 固定使用便宜模型產生建議；generate.text 不帶對話上下文，需自行附上近期對話。
-const DEFAULT_MODEL = { providerID: "opencode-go", id: "deepseek-v4.1-flash" }
+// 固定使用便宜模型與低推理強度，縮短等待，避免使用者先開始打字而取消；generate.text 不帶對話上下文，需自行附上近期對話。
+const DEFAULT_MODEL = { providerID: "opencode-go", id: "deepseek-v4.1-flash", variant: "low" }
 
 export function suggestionModel(options) {
   if (options.suggestionModel === false) return undefined
