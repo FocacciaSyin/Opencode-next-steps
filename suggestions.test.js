@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { clean, conversation, draftEditor, parseSuggestions, startSuggestions, suggestionHint } from "./suggestions.js"
+import { clean, conversation, draftEditor, parseSuggestions, startSuggestions, suggestionHint, suggestionModel } from "./suggestions.js"
 
 // 驗證模型輸出會移除不安全文字、未知指令、重複項目，並限制三則。
 test("safe suggestions keep only known commands and skills", () => {
@@ -45,6 +45,13 @@ test("fixed cheap model receives trimmed transcript", async () => {
   assert.equal(conversation([{ type: "user", content: [{ type: "text", text: "x".repeat(5000) }] }]).length <= 3000, true)
   assert.equal(conversation([{ type: "assistant" }, { type: "user", content: [{ type: "tool" }] }]), "助理：\n使用者：")
   f.runtime.stop()
+})
+
+// 驗證自訂模型原樣使用、不混入預設的 low；設為 false 時不指定模型。
+test("custom suggestion model overrides default unchanged", () => {
+  const custom = { providerID: "x", id: "y" }
+  assert.deepEqual(suggestionModel({ suggestionModel: custom }), custom)
+  assert.equal(suggestionModel({ suggestionModel: false }), undefined)
 })
 
 // 驗證模型夾帶說明、markdown 圍欄或尾逗號時仍能解析出建議。

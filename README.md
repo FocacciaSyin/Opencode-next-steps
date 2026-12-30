@@ -44,6 +44,8 @@ TUI 不需要編譯；Desktop 使用官方實驗性 GUI API，必須先建置單
 
 ### 同時啟用 Desktop 與 TUI
 
+> 本段的 Desktop 入口以 OpenCode Desktop 2.2.0 開發；2.6.6 起已見不支援 `.cjs` 的警告，較新版本需待改寫。只用 TUI 請看下一段。
+
 在此 repo 執行：
 
 ```sh
@@ -93,7 +95,7 @@ OpenCode 會監看設定變更；必要時在 TUI 執行 `/reload`。
 
 `minAnswerChars` 是觸發建議的最小回答字元數，TUI 預設 20，Desktop 預設 80；`suggestSkills: false` 不將可用指令與 skills 清單提供給建議模型。
 
-TUI 預設使用 `opencode-go/deepseek-v4.1-flash` 的 `low` 推理強度以縮短等待，需先連接 OpenCode Go；沒有此供應商時，請用下方選項改用其他模型。Desktop 預設使用目前 session 的模型。兩個介面都可設定 `"suggestionModel": false` 來使用目前 session 的模型，或指定其他模型。使用指定模型時，只附最後 4 則訊息、每則最多 1000 字、總計最多 3000 字：
+TUI 預設使用 `opencode-go/deepseek-v4.1-flash` 的 `low` 推理強度以縮短等待，需先連接 OpenCode Go；沒有此供應商時，可設 `"suggestionModel": false` 改用目前 session 的模型，或把下方範例換成自己的 `providerID` 與 `id`。Desktop 預設使用目前 session 的模型。這兩種設定在兩個介面都適用。使用指定模型時，只附最後 4 則訊息、每則最多 1000 字、總計最多 3000 字：
 
 ```json
 {
