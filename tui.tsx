@@ -39,13 +39,9 @@ export default Plugin.define({
     }
     createEffect(() => {
       focusVersion()
-      const current = offer()
-      const route = ctx.ui.router.current()
       restoreGhost()
-      if (current && (route.type !== "session" || route.sessionID !== current.sessionID)) {
-        suggestions.hide()
-        return
-      }
+      suggestions.visit()
+      const current = offer()
       const editor = current && draftEditor(ctx, current.sessionID) as TextareaRenderable | undefined
       if (!editor || !current?.items[0]) return
       ghost = { editor, previous: editor.placeholder, text: current.items[0].prompt }

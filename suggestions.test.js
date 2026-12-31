@@ -493,3 +493,94 @@ test("debug option gates diagnostic toasts", async () => {
   assert.equal(loud.messages.length > 0, true)
   loud.f.runtime.stop()
 })
+
+// 驗證供應商尚未就緒（找不到模型）時會自動重試，就緒後正常顯示建議；其他錯誤不重試。
+test("model not ready is retried until available", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  let calls = 0
+  const f = fixture(async () => {
+    if (++calls < 3) throw { _tag: "ModelNotFoundError", message: "Model not found" }
+    return { text: '[{"prompt":"執行測試"}]' }
+  })
+  f.emit("session.execution.succeeded")
+  await f.flush()
+  assert.equal(calls, 1)
+  assert.equal(f.offer().loading, true)
+  for (let step = 0; step < 2; step++) { t.mock.timers.tick(2_000); await f.flush() }
+  assert.equal(calls, 3)
+  assert.equal(f.offer().items[0].prompt, "執行測試")
+  f.runtime.stop()
+
+  const failed = fixture(async () => { throw new Error("額度不足") })
+  failed.emit("session.execution.succeeded")
+  await failed.flush()
+  t.mock.timers.tick(2_000)
+  await failed.flush()
+  assert.equal(failed.generated(), 1)
+  assert.equal(failed.offer(), undefined)
+  failed.runtime.stop()
+})
+
+// 驗證等待重試期間開始打字，就不再送出請求。
+test("typing stops model retries", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const f = fixture(async () => { throw { _tag: "ModelNotFoundError", message: "Model not found" } })
+  f.emit("session.execution.succeeded")
+  await f.flush()
+  f.editor.plainText = "自己的草稿"
+  f.runtime.changed()
+  t.mock.timers.tick(2_000)
+  await f.flush()
+  assert.equal(f.generated(), 1)
+  f.runtime.stop()
+})
+
+// 驗證背景 session 完成後切回會補產生一次；來回切換則還原同一份建議，不再呼叫模型。
+test("background completion generates once when visited and survives switching", async () => {
+  const f = fixture()
+  let current = "selected"
+  f.ctx.ui.router.current = () => ({ type: "session", sessionID: current })
+  const visit = async (sessionID) => { current = sessionID; f.runtime.visit(); await f.flush() }
+  f.emit("session.execution.succeeded", "background")
+  f.emit("session.idle", "background")
+  await visit("selected")
+  assert.equal(f.generated(), 0)
+  f.editor.plainText = "草稿"
+  await visit("background")
+  assert.equal(f.generated(), 0)
+  f.editor.plainText = ""
+  await visit("background")
+  assert.equal(f.generated(), 1)
+  assert.equal(f.offer().sessionID, "background")
+  await visit("selected")
+  assert.equal(f.offer(), undefined)
+  await visit("background")
+  assert.equal(f.offer().items.length, 1)
+  assert.equal(f.generated(), 1)
+  f.runtime.hide()
+  await visit("selected")
+  await visit("background")
+  assert.equal(f.offer(), undefined)
+  f.runtime.stop()
+})
+
+// 驗證生成途中離開，切回後最多補產生一次；新回合開始則不補舊回答。
+test("interrupted generation resumes at most once", async () => {
+  const f = fixture(() => new Promise(() => {}))
+  let current = "selected"
+  f.ctx.ui.router.current = () => ({ type: "session", sessionID: current })
+  const visit = async (sessionID) => { current = sessionID; f.runtime.visit(); await f.flush() }
+  f.emit("session.execution.succeeded")
+  await f.flush()
+  for (const expected of [2, 2]) {
+    await visit("other")
+    await visit("selected")
+    assert.equal(f.generated(), expected)
+  }
+  await visit("other")
+  f.emit("session.execution.succeeded", "selected")
+  f.emit("session.execution.started", "selected")
+  await visit("selected")
+  assert.equal(f.generated(), 2)
+  f.runtime.stop()
+})

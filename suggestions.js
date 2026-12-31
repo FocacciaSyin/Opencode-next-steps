@@ -137,6 +137,9 @@ export function startSuggestions(ctx, publish) {
   let lastEvent
   let filled
   let filling = false
+  let resuming = false
+  // 切回 session 時要補上的建議：有值就直接還原，undefined 代表還沒產生。
+  const later = new Map()
   // shortcut: 手動觸發（force）或 options.debug 才提示略過原因，自動流程保持安靜。
   const say = (message, always) => { if (always || ctx.options.debug) ctx.ui.toast?.show({ message: `[next-steps] ${message}`, variant: "info" }) }
   const editor = () => {
@@ -157,6 +160,7 @@ export function startSuggestions(ctx, publish) {
     revision++
     controller?.abort()
     pendingSession = undefined
+    resuming = false
     filled = undefined
     show(undefined)
   }
@@ -171,10 +175,11 @@ export function startSuggestions(ctx, publish) {
   // 回傳本次產生的建議（無則 undefined），供手動觸發的 popup 使用。
   const request = (sessionID, force, location) => {
     hide()
+    later.delete(sessionID)
     const mark = revision
     pendingSession = sessionID
     controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)])
+    const signal = controller.signal
     const validProblems = () => {
       const problems = []
       if (mark !== revision) problems.push("stale")
@@ -189,9 +194,21 @@ export function startSuggestions(ctx, publish) {
       if (problems.length) say(`略過：${problems.join("，")}`, force)
       return problems.length === 0
     }
+    // 背景服務閒置後重新載入時，供應商要數秒到數十秒才就緒，期間會回報找不到模型；這種失敗不呼叫模型，可以安全重試。
+    const generate = async (call) => {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await withTimeout(call({ signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) }), "模型生成")
+        } catch (error) {
+          if (error?._tag !== "ModelNotFoundError" || attempt >= 30) throw error
+          await new Promise((resolve) => setTimeout(resolve, 2_000))
+          if (validProblems().length) throw error
+        }
+      }
+    }
     return (async () => {
       try {
-        await ctx.data.session.message.sync(sessionID)
+        await withTimeout(ctx.data.session.message.sync(sessionID), "同步訊息")
         if (!validOrSay()) return
         const assistant = ctx.data.session.message.list(sessionID).findLast((message) => message.type === "assistant")
         if (!assistant || assistant.finish !== "stop" || assistant.error) { say(`略過：finish=${assistant?.finish} error=${assistant?.error ? "yes" : "no"}`, force); return }
@@ -212,13 +229,13 @@ export function startSuggestions(ctx, publish) {
             ...(command.slash.aliases ?? []).map((name) => ({ name, description: command.title }))] : [])
         const knownCommands = new Set([...commands, ...uiCommands].map((command) => command.name))
         const knownSkills = new Set(skills.map((skill) => skill.id))
-        const reply = await withTimeout((() => {
-          const instruction = suggestionPrompt([...commands, ...uiCommands], skills, ctx.options.suggestSkills !== false)
-          const model = suggestionModel(ctx.options)
-          if (!model) return ctx.client.session.generate({ sessionID, prompt: instruction }, { signal })
+        const instruction = suggestionPrompt([...commands, ...uiCommands], skills, ctx.options.suggestSkills !== false)
+        const model = suggestionModel(ctx.options)
+        const reply = await generate((options) => {
+          if (!model) return ctx.client.session.generate({ sessionID, prompt: instruction }, options)
           const transcript = conversation(ctx.data.session.message.list(sessionID))
-          return ctx.client.generate.text({ prompt: `對話紀錄：\n${transcript}\n\n${instruction}`, model }, { signal })
-        })(), "模型生成")
+          return ctx.client.generate.text({ prompt: `對話紀錄：\n${transcript}\n\n${instruction}`, model }, options)
+        })
         if (!validOrSay()) return
         const items = parseSuggestions(reply.text, knownCommands, knownSkills)
         if (items.length) say(`產生 ${items.length} 則建議`, force)
@@ -228,8 +245,9 @@ export function startSuggestions(ctx, publish) {
       } catch (error) {
         if (mark === revision) {
           show(undefined)
-          say(`生成失敗：${error instanceof Error ? error.message : String(error)}`, true)
-          if (!signal.aborted) console.error("[next-steps] 無法產生建議：", error instanceof Error ? error.message : String(error))
+          const message = error?.message ?? String(error)
+          say(`生成失敗：${message}`, true)
+          console.error("[next-steps] 無法產生建議：", message)
         }
       } finally {
         if (mark === revision) {
@@ -240,12 +258,13 @@ export function startSuggestions(ctx, publish) {
     })()
   }
   const started = ctx.data.on("session.execution.started", (event) => {
+    later.delete(event.data.sessionID)
     if (event.data.sessionID === pendingSession || event.data.sessionID === offer?.sessionID) hide()
   })
   const succeeded = ctx.data.on("session.execution.succeeded", (event) => {
     const sessionID = event.data.sessionID
     if (event.id === lastEvent) return
-    if (!active(sessionID)) { say("略過：不在此 session 畫面"); return }
+    if (!active(sessionID)) { later.set(sessionID, undefined); say("延後：切回此 session 時再產生"); return }
     lastEvent = event.id
     request(sessionID, false, event.location)
   })
@@ -254,13 +273,32 @@ export function startSuggestions(ctx, publish) {
     const sessionID = event.data.sessionID
     if (pendingSession === sessionID) return
     if (offer?.sessionID === sessionID && offer.items.length) return
-    if (!active(sessionID)) return
+    if (!active(sessionID)) {
+      if (!later.has(sessionID)) later.set(sessionID, undefined)
+      return
+    }
     if (ctx.data.session.status(sessionID) !== "idle") return
     request(sessionID, false, event.location)
   })
   return {
     hide,
     editor,
+    // 畫面或輸入框變動時呼叫：離開 session 先記下建議，切回且可輸入時補上；每則回答最多補產生一次。
+    visit() {
+      const leaving = pendingSession ?? offer?.sessionID
+      if (leaving && !active(leaving)) {
+        if (offer?.items.length && !filled) later.set(leaving, offer)
+        else if (pendingSession && !resuming) later.set(leaving, undefined)
+        hide()
+      }
+      const { sessionID } = ctx.ui.router.current()
+      if (pendingSession || !later.has(sessionID) || !draftEditor(ctx, sessionID)) return
+      const saved = later.get(sessionID)
+      later.delete(sessionID)
+      if (saved) return show(saved)
+      request(sessionID, false)
+      resuming = true
+    },
     refresh() {
       const route = ctx.ui.router.current()
       if (route.type !== "session") { say("略過：不在 session 畫面"); return false }
