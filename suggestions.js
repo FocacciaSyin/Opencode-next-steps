@@ -203,7 +203,7 @@ export function startSuggestions(ctx, publish) {
         } catch (error) {
           if (error?._tag !== "ModelNotFoundError" || Date.now() + 2_000 >= deadline) throw error
           await new Promise((resolve) => setTimeout(resolve, 2_000))
-          if (validProblems().length) throw error
+          if (Date.now() >= deadline || validProblems().length) throw error
         }
       }
     }

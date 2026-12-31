@@ -532,6 +532,8 @@ test("typing stops model retries", async (t) => {
   t.mock.timers.tick(2_000)
   await f.flush()
   assert.equal(f.generated(), 1)
+  assert.equal(f.offer(), undefined)
+  assert.equal(f.editor.plainText, "自己的草稿")
   f.runtime.stop()
 })
 
@@ -550,6 +552,18 @@ test("model retries stop after one minute", async (t) => {
   f.runtime.stop()
 })
 
+// 驗證等待重試時程式卡住、醒來已超過 1 分鐘，就不再送出請求。
+test("delayed retry timer does not call the model after the deadline", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] })
+  const f = fixture(async () => { throw { _tag: "ModelNotFoundError", message: "Model not found" } })
+  f.emit("session.execution.succeeded")
+  await f.flush()
+  t.mock.timers.tick(61_000)
+  await f.flush()
+  assert.equal(f.generated(), 1)
+  assert.equal(f.offer(), undefined)
+  f.runtime.stop()
+})
 // 驗證等待重試時切走就停止呼叫，切回後補產生一次。
 test("leaving stops model retries and returning resumes", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] })
