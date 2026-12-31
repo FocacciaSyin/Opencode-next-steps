@@ -616,6 +616,24 @@ test("background completion generates once when visited and survives switching",
   f.runtime.stop()
 })
 
+// 驗證完成事件重送或比 idle 晚到時，不會蓋掉離開時保存的建議，也不再呼叫模型。
+test("late or repeated completion keeps the saved suggestion", async () => {
+  for (const first of ["session.execution.succeeded", "session.idle"]) {
+    const f = fixture()
+    let current = "selected"
+    f.ctx.ui.router.current = () => ({ type: "session", sessionID: current })
+    const visit = async (sessionID) => { current = sessionID; f.runtime.visit(); await f.flush() }
+    f.emit(first, "background", "E")
+    await visit("background")
+    const items = f.offer().items
+    await visit("selected")
+    f.emit("session.execution.succeeded", "background", "E")
+    await visit("background")
+    assert.equal(f.offer()?.items, items)
+    assert.equal(f.generated(), 1)
+    f.runtime.stop()
+  }
+})
 // 驗證生成途中離開，切回後最多補產生一次；新回合開始則不補舊回答。
 test("interrupted generation resumes at most once", async () => {
   const f = fixture(() => new Promise(() => {}))

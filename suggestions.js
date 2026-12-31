@@ -265,8 +265,13 @@ export function startSuggestions(ctx, publish) {
   const succeeded = ctx.data.on("session.execution.succeeded", (event) => {
     const sessionID = event.data.sessionID
     if (event.id === lastEvent) return
-    if (!active(sessionID)) { later.set(sessionID, undefined); say("延後：切回此 session 時再產生"); return }
     lastEvent = event.id
+    if (!active(sessionID)) {
+      // 事件可能重送或比 idle 晚到，不能蓋掉已保存的建議；新回合開始時會清掉舊記號。
+      if (!later.has(sessionID)) later.set(sessionID, undefined)
+      say("延後：切回此 session 時再產生")
+      return
+    }
     request(sessionID, false, event.location)
   })
   // 部分情況下 succeeded 不會送到 TUI，改用 idle 補觸發；已有建議或生成中則跳過。
