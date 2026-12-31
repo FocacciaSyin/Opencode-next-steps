@@ -538,14 +538,14 @@ test("typing stops model retries", async (t) => {
 // 驗證模型一直未就緒時，滿 1 分鐘就停止重試並收起載入提示。
 test("model retries stop after one minute", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] })
-  // 每次呼叫耗時 8 秒才回報找不到模型，加上間隔 2 秒，第 7 次從第 60 秒開始，失敗後就不再重試。
+  // 每次呼叫耗時 8 秒才回報找不到模型，加上間隔 2 秒，第 6 次在第 58 秒失敗；下一次會落在第 60 秒，因此不再送出。
   const f = fixture(() => new Promise((_, reject) => {
     setTimeout(() => reject({ _tag: "ModelNotFoundError", message: "Model not found" }), 8_000)
   }))
   f.emit("session.execution.succeeded")
   await f.flush()
   for (let second = 0; second < 120; second++) { t.mock.timers.tick(1_000); await f.flush() }
-  assert.equal(f.generated(), 7)
+  assert.equal(f.generated(), 6)
   assert.equal(f.offer(), undefined)
   f.runtime.stop()
 })

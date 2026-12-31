@@ -201,7 +201,7 @@ export function startSuggestions(ctx, publish) {
         try {
           return await withTimeout(call({ signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) }), "模型生成")
         } catch (error) {
-          if (error?._tag !== "ModelNotFoundError" || Date.now() >= deadline) throw error
+          if (error?._tag !== "ModelNotFoundError" || Date.now() + 2_000 >= deadline) throw error
           await new Promise((resolve) => setTimeout(resolve, 2_000))
           if (validProblems().length) throw error
         }
