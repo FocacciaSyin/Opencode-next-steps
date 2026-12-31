@@ -196,11 +196,12 @@ export function startSuggestions(ctx, publish) {
     }
     // 背景服務閒置後重新載入時，供應商要數秒到數十秒才就緒，期間會回報找不到模型；這種失敗不呼叫模型，可以安全重試。
     const generate = async (call) => {
-      for (let attempt = 1; ; attempt++) {
+      const deadline = Date.now() + 60_000
+      while (true) {
         try {
           return await withTimeout(call({ signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) }), "模型生成")
         } catch (error) {
-          if (error?._tag !== "ModelNotFoundError" || attempt >= 30) throw error
+          if (error?._tag !== "ModelNotFoundError" || Date.now() >= deadline) throw error
           await new Promise((resolve) => setTimeout(resolve, 2_000))
           if (validProblems().length) throw error
         }
@@ -278,6 +279,8 @@ export function startSuggestions(ctx, publish) {
       return
     }
     if (ctx.data.session.status(sessionID) !== "idle") return
+    // 還有待補的建議但目前不能填入（例如有草稿）時保留記號，等清空後由 visit 補上。
+    if (later.has(sessionID) && !draftEditor(ctx, sessionID)) return
     request(sessionID, false, event.location)
   })
   return {

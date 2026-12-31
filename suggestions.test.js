@@ -535,6 +535,58 @@ test("typing stops model retries", async (t) => {
   f.runtime.stop()
 })
 
+// 驗證模型一直未就緒時，滿 1 分鐘就停止重試並收起載入提示。
+test("model retries stop after one minute", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] })
+  // 每次呼叫耗時 8 秒才回報找不到模型，加上間隔 2 秒，第 7 次從第 60 秒開始，失敗後就不再重試。
+  const f = fixture(() => new Promise((_, reject) => {
+    setTimeout(() => reject({ _tag: "ModelNotFoundError", message: "Model not found" }), 8_000)
+  }))
+  f.emit("session.execution.succeeded")
+  await f.flush()
+  for (let second = 0; second < 120; second++) { t.mock.timers.tick(1_000); await f.flush() }
+  assert.equal(f.generated(), 7)
+  assert.equal(f.offer(), undefined)
+  f.runtime.stop()
+})
+
+// 驗證等待重試時切走就停止呼叫，切回後補產生一次。
+test("leaving stops model retries and returning resumes", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] })
+  const f = fixture(async () => { throw { _tag: "ModelNotFoundError", message: "Model not found" } })
+  let current = "selected"
+  f.ctx.ui.router.current = () => ({ type: "session", sessionID: current })
+  f.emit("session.execution.succeeded")
+  await f.flush()
+  current = "other"
+  f.runtime.visit()
+  for (let step = 0; step < 3; step++) { t.mock.timers.tick(2_000); await f.flush() }
+  assert.equal(f.generated(), 1)
+  current = "selected"
+  f.runtime.visit()
+  await f.flush()
+  assert.equal(f.generated(), 2)
+  f.runtime.stop()
+})
+
+// 驗證切回時已有草稿、idle 事件又晚到，清空草稿後仍會補產生。
+test("late idle event with a draft keeps the pending suggestion", async () => {
+  const f = fixture()
+  let current = "selected"
+  f.ctx.ui.router.current = () => ({ type: "session", sessionID: current })
+  f.emit("session.execution.succeeded", "background")
+  current = "background"
+  f.editor.plainText = "草稿"
+  f.runtime.visit()
+  f.emit("session.idle", "background")
+  await f.flush()
+  assert.equal(f.generated(), 0)
+  f.editor.plainText = ""
+  f.runtime.visit()
+  await f.flush()
+  assert.equal(f.generated(), 1)
+  f.runtime.stop()
+})
 // 驗證背景 session 完成後切回會補產生一次；來回切換則還原同一份建議，不再呼叫模型。
 test("background completion generates once when visited and survives switching", async () => {
   const f = fixture()
